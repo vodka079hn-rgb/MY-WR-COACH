@@ -79,7 +79,11 @@ object VideoFrameProcessor {
                 else -> null
             }
 
-            val meta = LocalVideoMeta(
+            require(sizeMb.isFinite() && sizeMb >= 0.0) { "حجم ملف الفيديو غير صالح." }
+            require(rotationDeg in setOf(0, 90, 180, 270)) { "زاوية دوران الفيديو غير صالحة ($rotationDeg)." }
+            require(bitrate >= 0) { "معدل البت غير صالح." }
+
+            LocalVideoMeta(
                 uriString = uri.toString(),
                 fileName = displayName,
                 sizeMb = sizeMb,
@@ -91,9 +95,6 @@ object VideoFrameProcessor {
                 qualityLabel = qualityLabel,
                 validationWarning = warning
             )
-            val metaCheck = meta.validate()
-            require(metaCheck.isValid) { metaCheck.errorMessage ?: "بيانات الفيديو غير صالحة." }
-            meta
         }
     }
 
