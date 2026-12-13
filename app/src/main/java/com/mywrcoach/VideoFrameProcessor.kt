@@ -184,9 +184,12 @@ object VideoFrameProcessor {
                         rotationDeg = meta.rotationDeg,
                         placement = placement
                     )
-                    val boundsCheck = roi.validateWithinFrame(workingBitmap.width, workingBitmap.height)
+                    val rightEdge = roi.left.toLong() + roi.width.toLong()
+                    val bottomEdge = roi.top.toLong() + roi.height.toLong()
+                    val isWithinBounds = workingBitmap.width > 0 && workingBitmap.height > 0 &&
+                        rightEdge <= workingBitmap.width.toLong() && bottomEdge <= workingBitmap.height.toLong()
 
-                    val minimapCrop = if (boundsCheck.isValid) {
+                    val minimapCrop = if (isWithinBounds) {
                         runCatching {
                             val sub = Bitmap.createBitmap(workingBitmap, roi.left, roi.top, roi.width, roi.height)
                             val compact = sub.copy(Bitmap.Config.RGB_565, false)
