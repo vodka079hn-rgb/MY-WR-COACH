@@ -3,6 +3,7 @@ package com.mywrcoach
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 object LocalMatchEngine {
 
@@ -11,6 +12,7 @@ object LocalMatchEngine {
             .lowercase(Locale.US)
             .replace("'", "")
             .replace(Regex("[^a-z0-9]+"), " ")
+
         for ((role, champions) in WR_CHAMPIONS_BY_ROLE) {
             for (champion in champions) {
                 val token = champion
@@ -18,11 +20,17 @@ object LocalMatchEngine {
                     .replace("'", "")
                     .replace(Regex("[^a-z0-9]+"), " ")
                     .trim()
-                if (token.isNotEmpty() && Regex("\\b${Regex.escape(token)}\\b").containsMatchIn(normalizedName)) {
+
+                if (
+                    token.isNotEmpty() &&
+                    Regex("\\b${Regex.escape(token)}\\b")
+                        .containsMatchIn(normalizedName)
+                ) {
                     return role to champion
                 }
             }
         }
+
         return null
     }
 
@@ -36,7 +44,9 @@ object LocalMatchEngine {
         focusSecText: String,
         videoMeta: LocalVideoMeta?
     ): Pair<InputValidationResult, Triple<Int, Int, Int>?> {
+
         val roleChampCheck = validateRoleAndChampion(role, champion)
+
         if (!roleChampCheck.isValid) {
             return roleChampCheck to null
         }
@@ -44,23 +54,49 @@ object LocalMatchEngine {
         val kills = killsText.toIntOrNull()
         val deaths = deathsText.toIntOrNull()
         val assists = assistsText.toIntOrNull()
+
         val minPart = focusMinText.toIntOrNull()
         val secPart = focusSecText.toIntOrNull()
 
         if (kills == null || deaths == null || assists == null) {
-            return InputValidationResult(false, "أدخل أرقام K / D / A بشكل صحيح.") to null
+            return InputValidationResult(
+                false,
+                "أدخل أرقام K / D / A بشكل صحيح."
+            ) to null
         }
-        if (kills !in 0..99 || deaths !in 0..99 || assists !in 0..99) {
-            return InputValidationResult(false, "قيم K / D / A يجب أن تكون بين 0 و 99.") to null
+
+        if (
+            kills !in 0..99 ||
+            deaths !in 0..99 ||
+            assists !in 0..99
+        ) {
+            return InputValidationResult(
+                false,
+                "قيم K / D / A يجب أن تكون بين 0 و 99."
+            ) to null
         }
-        if (minPart == null || secPart == null || minPart !in 0..180 || secPart !in 0..59) {
-            return InputValidationResult(false, "الثواني يجب أن تكون بين 00 و 59، والدقائق بين 0 و 180.") to null
+
+        if (
+            minPart == null ||
+            secPart == null ||
+            minPart !in 0..180 ||
+            secPart !in 0..59
+        ) {
+            return InputValidationResult(
+                false,
+                "الثواني يجب أن تكون بين 00 و 59، والدقائق بين 0 و 180."
+            ) to null
         }
 
         val totalFocusSec = (minPart * 60) + secPart
+
         if (videoMeta != null) {
             val videoCheck = videoMeta.validate()
-            if (!videoCheck.isValid) return videoCheck to null
+
+            if (!videoCheck.isValid) {
+                return videoCheck to null
+            }
+
             if (totalFocusSec > videoMeta.durationSec) {
                 return InputValidationResult(
                     false,
@@ -69,7 +105,8 @@ object LocalMatchEngine {
             }
         }
 
-        return InputValidationResult(true, null) to Triple(kills, deaths, assists)
+        return InputValidationResult(true, null) to
+            Triple(kills, deaths, assists)
     }
 
     fun validateMatchInput(
@@ -82,7 +119,9 @@ object LocalMatchEngine {
     ): Pair<InputValidationResult, Triple<Int, Int, Int>?> =
         validateMatchInput(
             role = WR_ROLES.first(),
-            champion = WR_CHAMPIONS_BY_ROLE[WR_ROLES.first()]?.firstOrNull().orEmpty(),
+            champion = WR_CHAMPIONS_BY_ROLE[WR_ROLES.first()]
+                ?.firstOrNull()
+                .orEmpty(),
             killsText = killsText,
             deathsText = deathsText,
             assistsText = assistsText,
@@ -96,19 +135,38 @@ object LocalMatchEngine {
         videoMeta: LocalVideoMeta?,
         frames: List<ExtractedFrameBundle>
     ): MatchCoachReport {
+
         val roleResolution = resolveWrRole(params.role)
         val effectiveRole = roleResolution.resolvedRole ?: params.role
+
         val safeFocusSec = params.focusTimestampSec.coerceAtLeast(0)
+
         val hasVideo = videoMeta != null && frames.isNotEmpty()
+
         val focusFrame = frames
-            .minByOrNull { kotlin.math.abs(it.timestampSec.toLong() - safeFocusSec.toLong()) }
-            ?.takeIf { kotlin.math.abs(it.timestampSec.toLong() - safeFocusSec.toLong()) <= 2L }
+            .minByOrNull {
+                abs(it.timestampSec.toLong() - safeFocusSec.toLong())
+            }
+            ?.takeIf {
+                abs(it.timestampSec.toLong() - safeFocusSec.toLong()) <= 2L
+            }
+
         val focusSignals = focusFrame?.signals
-        val isFullMatch = (videoMeta?.durationSec ?: 0) >= 300
+
         val hasNote = params.playerNote.isNotBlank()
 
-        val survivalFactor = if (params.deaths == 0) 9 else (8 - (params.deaths / 2)).coerceIn(2, 8)
+        val survivalFactor = if (params.deaths == 0) {
+            9
+        } else {
+            (8 - (params.deaths / 2)).coerceIn(2, 8)
+        }
+
         val winBias = if (params.result == "فوز") 1 else 0
+
+        /*
+         * لا يتم تحويل K/D/A إلى درجات مهارات.
+         * هذه البيانات تستخدم للسياق فقط.
+         */
 
         val skills = roleSkillsFor(effectiveRole).map { skill ->
             evaluateSingleSkillHonestly(
@@ -124,36 +182,55 @@ object LocalMatchEngine {
 
         val situations = mutableListOf<MatchSituationItem>()
 
+        /*
+         * اختيار السبب من اللاعب يعتبر تصريحاً منه،
+         * وليس دليلاً بصرياً يثبت السبب.
+         */
+
         val primaryEvidenceKind = when {
-            focusSignals != null && !focusSignals.isLikelyBlackFrame -> EvidenceKind.VIDEO_SIGNAL
-            hasNote || params.deaths > 0 -> EvidenceKind.PLAYER_REPORT
-            else -> EvidenceKind.INSUFFICIENT_DATA
+            hasNote || params.deaths > 0 ->
+                EvidenceKind.PLAYER_REPORT
+
+            else ->
+                EvidenceKind.INSUFFICIENT_DATA
         }
 
         val primaryConfidence = when (primaryEvidenceKind) {
-            EvidenceKind.VIDEO_SIGNAL -> if (hasNote) ConfidenceLevel.HIGH else ConfidenceLevel.MEDIUM
-            EvidenceKind.PLAYER_REPORT -> ConfidenceLevel.LOW
-            EvidenceKind.LOCAL_INFERENCE -> ConfidenceLevel.LOW
-            EvidenceKind.INSUFFICIENT_DATA -> ConfidenceLevel.UNVERIFIED
+            EvidenceKind.VIDEO_SIGNAL ->
+                ConfidenceLevel.MEDIUM
+
+            EvidenceKind.PLAYER_REPORT ->
+                ConfidenceLevel.LOW
+
+            EvidenceKind.LOCAL_INFERENCE ->
+                ConfidenceLevel.LOW
+
+            EvidenceKind.INSUFFICIENT_DATA ->
+                ConfidenceLevel.UNVERIFIED
         }
 
         val primaryRef = EvidenceReference(
-            timestampSec = focusSignals?.timestampSec ?: safeFocusSec,
+            timestampSec = safeFocusSec,
             sourceKind = primaryEvidenceKind,
-            detail = if (focusSignals != null) {
-                "إطار ${formatSecClock(focusSignals.timestampSec)} · الخريطة ${(focusSignals.minimapActiveRatio * 100).toInt()}%"
+            detail = if (hasNote) {
+                "تصريح اللاعب وملاحظته عند ${formatSecClock(safeFocusSec)}"
             } else {
-                "تصريح اللاعب عند ${formatSecClock(safeFocusSec)}"
-            },
-            frameLuma = focusSignals?.averageLuma,
-            minimapActiveRatio = focusSignals?.minimapActiveRatio
+                "السبب المحدد من اللاعب عند ${formatSecClock(safeFocusSec)}"
+            }
         )
 
         val visualCueText = when {
-            focusSignals == null -> "لا توجد لقطة فيديو مرفقة عند ${formatSecClock(safeFocusSec)}؛ الاعتماد على تصريحك."
-            focusSignals.isLikelyBlackFrame -> "اللقطة عند ${formatSecClock(focusSignals.timestampSec)} داكنة جداً — تعذّر التحقق البصري."
-            focusSignals.isLikelyGrayDeathScreen -> "إشارة بصرية عند ${formatSecClock(focusSignals.timestampSec)}: تشبع لوني منخفض يرجّح شاشة الموت الرمادية."
-            else -> "تم فحص لقطة ${formatSecClock(focusSignals.timestampSec)} مع قص الخريطة (نشاط الخريطة: ${(focusSignals.minimapActiveRatio * 100).toInt()}%)."
+            focusSignals == null ->
+                "لا توجد لقطة فيديو متاحة عند ${formatSecClock(safeFocusSec)}؛ لا يمكن التحقق بصرياً."
+
+            focusSignals.isLikelyBlackFrame ->
+                "الإطار عند ${formatSecClock(focusSignals.timestampSec)} داكن جداً؛ تعذر التحقق البصري."
+
+            focusSignals.isLikelyGrayDeathScreen ->
+                "ظهرت إشارة بصرية قد تتوافق مع شاشة الموت الرمادية عند ${formatSecClock(focusSignals.timestampSec)}، لكنها لا تثبت سبب الموت."
+
+            else ->
+                "تم فحص إطار عند ${formatSecClock(focusSignals.timestampSec)}، مع قراءة إشارات الخريطة فقط. لا تكفي هذه اللقطة وحدها لإثبات سبب الخطأ."
         }
 
         situations.add(
@@ -172,79 +249,107 @@ object LocalMatchEngine {
             )
         )
 
-        frames.filter { it.timestampSec != focusFrame?.timestampSec }.forEachIndexed { idx, extra ->
-            val sig = extra.signals
-            if (sig.isLikelyGrayDeathScreen) {
-                situations.add(
-                    MatchSituationItem(
-                        id = "err-visual-${idx + 2}",
-                        timestampSec = sig.timestampSec,
-                        title = "إشارة بصرية في لقطة أخرى (${formatSecClock(sig.timestampSec)})",
-                        causes = listOf(params.selectedCause),
-                        attribution = "غير مؤكد (يحتاج تأكيدك)",
-                        evidenceKind = EvidenceKind.VIDEO_SIGNAL,
-                        evidenceLabel = EvidenceKind.VIDEO_SIGNAL.labelAr,
-                        confidence = ConfidenceLevel.MEDIUM,
-                        evidenceRefs = listOf(
-                            EvidenceReference(
-                                timestampSec = sig.timestampSec,
-                                sourceKind = EvidenceKind.VIDEO_SIGNAL,
-                                detail = "انخفاض التشبع اللوني عند ${formatSecClock(sig.timestampSec)}",
-                                frameLuma = sig.averageLuma,
-                                minimapActiveRatio = sig.minimapActiveRatio
-                            )
-                        ),
-                        feedback = "انخفاض التشبع اللوني في هذه اللقطة قد يشير لحالة موت أو شاشة رمادية؛ راجع اللقطة لتحديد السبب الفعلي.",
-                        betterAction = "تأكد من زاوية الخريطة المستخرجة في هذه الثانية قبل أي اشتباك."
+        /*
+         * فحص الإطارات الأخرى:
+         * شاشة الموت الرمادية إشارة محتملة فقط.
+         * ثبات الصورة استنتاج محلي وليس إثباتاً لخطأ اللاعب.
+         */
+
+        frames
+            .filter { it.timestampSec != focusFrame?.timestampSec }
+            .forEachIndexed { idx, extra ->
+
+                val sig = extra.signals
+                val extraTimestamp = sig.timestampSec.coerceAtLeast(0)
+
+                if (sig.isLikelyGrayDeathScreen) {
+
+                    situations.add(
+                        MatchSituationItem(
+                            id = "err-visual-${idx + 2}",
+                            timestampSec = extraTimestamp,
+                            title = "إشارة محتملة لشاشة الموت (${formatSecClock(extraTimestamp)})",
+                            causes = listOf("حالة الموت غير مؤكدة"),
+                            attribution = "غير مؤكد (يحتاج مراجعة اللاعب)",
+                            evidenceKind = EvidenceKind.VIDEO_SIGNAL,
+                            evidenceLabel = EvidenceKind.VIDEO_SIGNAL.labelAr,
+                            confidence = ConfidenceLevel.MEDIUM,
+                            evidenceRefs = listOf(
+                                EvidenceReference(
+                                    timestampSec = extraTimestamp,
+                                    sourceKind = EvidenceKind.VIDEO_SIGNAL,
+                                    detail = "انخفاض التشبع اللوني عند ${formatSecClock(extraTimestamp)}",
+                                    frameLuma = sig.averageLuma,
+                                    minimapActiveRatio = sig.minimapActiveRatio
+                                )
+                            ),
+                            feedback = "انخفاض التشبع اللوني قد يشير إلى شاشة الموت الرمادية، لكنه لا يثبت سبب الموت أو المسؤول عنه.",
+                            betterAction = "راجع اللقطة قبل الموت وبعده لتحديد ما حدث فعلياً."
+                        )
                     )
-                )
-            } else if (sig.frameMotionDelta != null && sig.frameMotionDelta < 0.008f) {
-                situations.add(
-                    MatchSituationItem(
-                        id = "err-static-${idx + 2}",
-                        timestampSec = sig.timestampSec,
-                        title = "ثبات بصري عالٍ عند ${formatSecClock(sig.timestampSec)}",
-                        causes = listOf("التوقيت"),
-                        attribution = "استنتاج محلي غير مؤكد",
-                        evidenceKind = EvidenceKind.LOCAL_INFERENCE,
-                        evidenceLabel = EvidenceKind.LOCAL_INFERENCE.labelAr,
-                        confidence = ConfidenceLevel.LOW,
-                        evidenceRefs = listOf(
-                            EvidenceReference(
-                                timestampSec = sig.timestampSec,
-                                sourceKind = EvidenceKind.LOCAL_INFERENCE,
-                                detail = "فارق الحركة البصرية ${sig.frameMotionDelta}",
-                                frameLuma = sig.averageLuma,
-                                minimapActiveRatio = sig.minimapActiveRatio
-                            )
-                        ),
-                        feedback = "الفارق الحركي بين الإطارين ضعيف جداً؛ قد تكون اللقطة لقائمة أو انتظار إحياء أو مقطع قصير متشابه.",
-                        betterAction = "استخدم فيديو من منتصف اشتباك أو لين فعلي لتحصل على قراءة أدق."
+
+                } else if (
+                    sig.frameMotionDelta != null &&
+                    sig.frameMotionDelta < 0.008f
+                ) {
+
+                    situations.add(
+                        MatchSituationItem(
+                            id = "err-static-${idx + 2}",
+                            timestampSec = extraTimestamp,
+                            title = "ثبات بصري عالٍ عند ${formatSecClock(extraTimestamp)}",
+                            causes = listOf("إشارة حركة غير كافية"),
+                            attribution = "استنتاج محلي غير مؤكد",
+                            evidenceKind = EvidenceKind.LOCAL_INFERENCE,
+                            evidenceLabel = EvidenceKind.LOCAL_INFERENCE.labelAr,
+                            confidence = ConfidenceLevel.LOW,
+                            evidenceRefs = listOf(
+                                EvidenceReference(
+                                    timestampSec = extraTimestamp,
+                                    sourceKind = EvidenceKind.LOCAL_INFERENCE,
+                                    detail = "فارق الحركة البصرية ${sig.frameMotionDelta}",
+                                    frameLuma = sig.averageLuma,
+                                    minimapActiveRatio = sig.minimapActiveRatio
+                                )
+                            ),
+                            feedback = "الفارق الحركي بين الإطارين ضعيف جداً؛ قد تكون اللقطة قائمة أو انتظار إحياء أو مقطعاً متشابهاً. لا يمكن استنتاج خطأ لعب منها.",
+                            betterAction = "استخدم مقطعاً من اشتباك أو مرحلة لعب فعلية للحصول على إشارات أوضح."
+                        )
                     )
-                )
+                }
             }
-        }
 
         val headline = if (params.deaths >= 5) {
-            "التركيز الأهم لـ ${params.champion}: خفض الوفيات (${params.deaths}) المرتبطة بـ «${params.selectedCause}»."
+            "التركيز الأهم لـ ${params.champion}: مراجعة الوفيات (${params.deaths}) المرتبطة بـ «${params.selectedCause}»."
         } else {
-            "ملخص ${params.champion} (${params.kills}/${params.deaths}/${params.assists}): النقطة المرصودة هي «${params.selectedCause}»."
+            "ملخص ${params.champion} (${params.kills}/${params.deaths}/${params.assists}): الموقف الذي اخترت مراجعته هو «${params.selectedCause}»."
         }
+
+        /*
+         * مدة الفيديو وحدها لا تثبت أنه يغطي مباراة كاملة.
+         */
+
+        val isFullMatch = false
 
         val uncertaintyNote = when {
             roleResolution.resolvedRole == null ->
-                "تنبيه خطأ مدخلات: الرول «${params.role}» غير معروف؛ تعذر تقييم مهارات الرول."
+                "تنبيه مدخلات: الرول «${params.role}» غير معروف؛ تعذر تحديد مهارات الرول."
+
             videoMeta == null ->
-                "تنبيه صدق: لم يُرفق فيديو؛ الدرجات المحدودة مبنية على K/D/A وتصريحك فقط، وبقية المهارات غير مُقيّمة."
-            !isFullMatch ->
-                "تنبيه عدم يقين: مدة الفيديو (${formatSecClock(videoMeta.durationSec)}) لا تغطي مباراة كاملة (أقل من 5 دقائق)، لذلك تم تقييم ما له دليل فقط وترك الباقي غير مُقيّم."
-            focusSignals?.isLikelyBlackFrame == true ->
-                "تنبيه عدم يقين: الإطار عند التوقيت المحدد داكن أو غير واضح بصرياً."
+                "تنبيه صدق: لم يُرفق فيديو؛ التقرير يعتمد على K/D/A وتصريح اللاعب، ولا توجد أدلة بصرية لتقييم المهارات."
+
+            videoMeta.durationSec < 300 ->
+                "تنبيه: الفيديو قصير (مدته ${formatSecClock(videoMeta.durationSec)}). لا يمكن اعتباره مباراة كاملة، وسيتم تقييم الأدلة المتاحة فقط."
+
             else ->
-                "التحليل تم محلياً على جهازك دون إنترنت (قواعد ${CoachDataVersions.ANALYSIS_RULES_VERSION}). المهارات التي لا تملك قياساً بصرياً مباشراً تركت «غير مُقيّمة»."
+                "تنبيه: مدة الفيديو وحدها لا تثبت أنه يغطي مباراة كاملة. التحليل محلي باستخدام قواعد ${CoachDataVersions.ANALYSIS_RULES_VERSION}. المهارات التي لا تملك دليلاً مناسباً تركت غير مُقيّمة."
         }
 
-        val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+        val dateStr = SimpleDateFormat(
+            "yyyy-MM-dd HH:mm",
+            Locale.US
+        ).format(Date())
+
         return MatchCoachReport(
             id = "rep-${System.currentTimeMillis()}",
             createdAtLabel = dateStr,
@@ -272,80 +377,111 @@ object LocalMatchEngine {
         survivalFactor: Int,
         winBias: Int
     ): SkillScoreItem {
+
         val cause = params.selectedCause
+
         val isDirectlyAffectedByCause = when (cause) {
-            "التمركز" -> skill in listOf("Positioning", "Kiting", "Team Fighting")
-            "الخريطة" -> skill in listOf("Map Awareness", "Vision", "Rotations")
-            "التوقيت" -> skill in listOf("Wave Management", "Objectives", "Rotations")
-            "القرار" -> skill in listOf("Target Selection", "Objectives", "Engage")
-            "الميكانيكس" -> skill in listOf("Kiting", "Positioning", "Peeling")
-            "خطأ الفريق" -> skill in listOf("Team Fighting", "Peeling")
-            else -> false
+            "التمركز" ->
+                skill in listOf("Positioning", "Kiting", "Team Fighting")
+
+            "الخريطة" ->
+                skill in listOf("Map Awareness", "Vision", "Rotations")
+
+            "التوقيت" ->
+                skill in listOf("Wave Management", "Objectives", "Rotations")
+
+            "القرار" ->
+                skill in listOf("Target Selection", "Objectives", "Engage")
+
+            "الميكانيكس" ->
+                skill in listOf("Kiting", "Positioning", "Peeling")
+
+            "خطأ الفريق" ->
+                skill in listOf("Team Fighting", "Peeling")
+
+            else ->
+                false
         }
 
-        val targetTime = (focusSignals?.timestampSec ?: params.focusTimestampSec).coerceAtLeast(0)
+        val targetTime = (
+            focusSignals?.timestampSec
+                ?: params.focusTimestampSec
+            ).coerceAtLeast(0)
 
-        if (isDirectlyAffectedByCause) {
-            val penalty = if (params.attribution == "خطأ الفريق") 1 else 2
-            val computed = (survivalFactor + winBias - penalty).coerceIn(2, 9)
-            val hasUsableVideo = hasVideo && focusSignals != null && !focusSignals.isLikelyBlackFrame
-            val evKind = if (hasUsableVideo) EvidenceKind.VIDEO_SIGNAL else EvidenceKind.PLAYER_REPORT
-            val conf = if (hasUsableVideo && hasNote) ConfidenceLevel.HIGH else if (hasUsableVideo) ConfidenceLevel.MEDIUM else ConfidenceLevel.LOW
+        /*
+         * السبب الذي يختاره اللاعب لا يكفي لإعطاء درجة مهارة.
+         * نسجل التصريح كدليل منخفض الثقة دون اختلاق درجة.
+         */
+
+        if (isDirectlyAffectedByCause && (hasNote || params.deaths > 0)) {
+
             val ref = EvidenceReference(
                 timestampSec = targetTime,
-                sourceKind = evKind,
-                detail = "ربط السبب «$cause» بتوقيت ${formatSecClock(targetTime)}",
-                frameLuma = focusSignals?.averageLuma,
-                minimapActiveRatio = focusSignals?.minimapActiveRatio
+                sourceKind = EvidenceKind.PLAYER_REPORT,
+                detail = "تصريح اللاعب عن «$cause» عند ${formatSecClock(targetTime)}"
             )
-            return SkillScoreItem(
-                skill = skill,
-                score = computed,
-                evidenceKind = evKind,
-                evidenceLabel = evKind.labelAr,
-                confidence = conf,
-                evidenceTimestampSec = targetTime,
-                evidenceRefs = listOf(ref),
-                note = "مرتبطة عند ${formatSecClock(targetTime)} بالسبب المحدّد («$cause») وعدد الوفيات (${params.deaths})."
-            )
-        }
 
-        if (skill == "Map Awareness" && focusSignals != null && !focusSignals.isLikelyBlackFrame) {
-            val mapScore = if (focusSignals.minimapActiveRatio >= 0.08f) 6 + winBias else 5
-            val ref = EvidenceReference(
-                timestampSec = focusSignals.timestampSec,
-                sourceKind = EvidenceKind.VIDEO_SIGNAL,
-                detail = "نشاط الخريطة ${(focusSignals.minimapActiveRatio * 100).toInt()}% عند ${formatSecClock(focusSignals.timestampSec)}",
-                frameLuma = focusSignals.averageLuma,
-                minimapActiveRatio = focusSignals.minimapActiveRatio
-            )
             return SkillScoreItem(
                 skill = skill,
-                score = mapScore.coerceIn(3, 8),
-                evidenceKind = EvidenceKind.VIDEO_SIGNAL,
-                evidenceLabel = EvidenceKind.VIDEO_SIGNAL.labelAr,
-                confidence = ConfidenceLevel.MEDIUM,
-                evidenceTimestampSec = focusSignals.timestampSec,
-                evidenceRefs = listOf(ref),
-                note = "مستخلص من قص الخريطة عند ${formatSecClock(focusSignals.timestampSec)} (نسبة إشارات ملونة ${(focusSignals.minimapActiveRatio * 100).toInt()}%)."
-            )
-        }
-
-        if (hasNote && skill in listOf("Laning", "Team Fighting")) {
-            val ref = EvidenceReference(
-                timestampSec = targetTime,
-                sourceKind = EvidenceKind.LOCAL_INFERENCE,
-                detail = "استناداً لشرح اللاعب حول توقيت ${formatSecClock(targetTime)}"
-            )
-            return SkillScoreItem(
-                skill = skill,
-                score = (survivalFactor + winBias).coerceIn(3, 8),
-                evidenceKind = EvidenceKind.LOCAL_INFERENCE,
-                evidenceLabel = EvidenceKind.LOCAL_INFERENCE.labelAr,
+                score = null,
+                evidenceKind = EvidenceKind.PLAYER_REPORT,
+                evidenceLabel = EvidenceKind.PLAYER_REPORT.labelAr,
                 confidence = ConfidenceLevel.LOW,
                 evidenceTimestampSec = targetTime,
                 evidenceRefs = listOf(ref),
-                note = "استنتاج أولي عند ${formatSecClock(targetTime)} اعتماداً على شرحك و K/D/A؛ يحتاج مراجعة الفيديو الكامل للتأكيد."
+                note = "تحتاج هذه المهارة إلى مراجعة الموقف الفعلي. اختيار السبب وبيانات K/D/A لا يكفيان لإعطاء درجة موثوقة."
+            )
+        }
+
+        /*
+         * قراءة الخريطة من لقطة واحدة لا تثبت وعي اللاعب بالخريطة.
+         * لذلك لا نمنح Map Awareness درجة اعتماداً على نسبة ألوان الخريطة فقط.
+         */
+
+        if (skill == "Map Awareness" && focusSignals != null) {
+
+            val ref = EvidenceReference(
+                timestampSec = targetTime,
+                sourceKind = EvidenceKind.VIDEO_SIGNAL,
+                detail = "إشارات بصرية للخريطة عند ${formatSecClock(targetTime)}",
+                frameLuma = focusSignals.averageLuma,
+                minimapActiveRatio = focusSignals.minimapActiveRatio
+            )
+
+            return SkillScoreItem(
+                skill = skill,
+                score = null,
+                evidenceKind = EvidenceKind.VIDEO_SIGNAL,
+                evidenceLabel = EvidenceKind.VIDEO_SIGNAL.labelAr,
+                confidence = ConfidenceLevel.LOW,
+                evidenceTimestampSec = targetTime,
+                evidenceRefs = listOf(ref),
+                note = "تم رصد إشارات الخريطة في إطار واحد، لكن لا يمكن إثبات انتباه اللاعب لها أو اتخاذه قراراً بناءً عليها من هذه اللقطة وحدها."
+            )
+        }
+
+        /*
+         * الملاحظات الشخصية تساعد في فهم السياق،
+         * لكنها لا تكفي لإعطاء تقييم رقمي للمهارة.
+         */
+
+        if (hasNote) {
+
+            val ref = EvidenceReference(
+                timestampSec = targetTime,
+                sourceKind = EvidenceKind.PLAYER_REPORT,
+                detail = "ملاحظة اللاعب عند ${formatSecClock(targetTime)}"
+            )
+
+            return SkillScoreItem(
+                skill = skill,
+                score = null,
+                evidenceKind = EvidenceKind.PLAYER_REPORT,
+                evidenceLabel = EvidenceKind.PLAYER_REPORT.labelAr,
+                confidence = ConfidenceLevel.LOW,
+                evidenceTimestampSec = targetTime,
+                evidenceRefs = listOf(ref),
+                note = "توجد ملاحظة من اللاعب، لكنها لا تحتوي وحدها على دليل كافٍ لإعطاء درجة لهذه المهارة."
             )
         }
 
@@ -357,44 +493,84 @@ object LocalMatchEngine {
             confidence = ConfidenceLevel.UNVERIFIED,
             evidenceTimestampSec = null,
             evidenceRefs = emptyList(),
-            note = "غير مُقيّم: لا يوجد دليل بصري موثوق عند ${formatSecClock(targetTime)}."
+            note = "غير مُقيّم: لا يوجد دليل كافٍ للحكم على هذه المهارة."
         )
     }
 
-    private fun buildAttributionAdvice(params: MatchInputParams): String {
+    private fun buildAttributionAdvice(
+        params: MatchInputParams
+    ): String {
+
         return when (params.attribution) {
+
             "خطأ الفريق" ->
-                "تم تصنيف المسؤولية كـ «خطأ الفريق»؛ ركّز على عدم الانجرار لقتال خاسر بـ ${params.champion}."
+                "تم تسجيل المسؤولية حسب اختيارك على أنها «خطأ الفريق». يجب مراجعة تحركات الفريق قبل تأكيد ذلك."
+
             "خطأ مشترك" ->
-                "مسؤولية مشتركة؛ راجع قرار الدخول أو التراجع قبيل اللحظة المذكورة."
+                "تم تسجيل المسؤولية على أنها مشتركة حسب إفادتك؛ راجع قرار الدخول أو التراجع قبل اللحظة المذكورة."
+
             else ->
-                "مع ${params.deaths} وفيات و K/D/A (${params.kills}/${params.deaths}/${params.assists}) معالجة هذا الخطأ الفردي ترفع ثباتك."
+                "تم تسجيل المسؤولية الفردية حسب إفادتك. مع ${params.deaths} وفيات و K/D/A (${params.kills}/${params.deaths}/${params.assists})، راجع الموقف قبل تأكيد السبب."
         }
     }
 
-    private fun betterActionForCause(cause: String): String = when (cause) {
-        "الخريطة" -> "تأكد من موقع الجنجلر الخصم على الخريطة المصغرة قبل تجاوز منتصف اللين."
-        "التوقيت" -> "ادفع الموجة المتاحة وارجع للشراء قبيل نافذة ظهور الهدف القادم."
-        "التمركز" -> "حافظ على مسافة الضرب الآمنة خلف التانك أو السبورت."
-        "القرار" -> "ركّز على البرج أو الهدف المضمون بدل مطاردة خصم بدون رؤية."
-        "خطأ الفريق" -> "أرسل إشارة التراجع ولا تلحق بقرار عشوائي بلا رؤية."
-        else -> "احتفظ بمهارة الهروب أو Flash للتهديد الأخطر ولا تدخل متأخراً."
+    private fun betterActionForCause(
+        cause: String
+    ): String = when (cause) {
+
+        "الخريطة" ->
+            "راقب موقع الجنجلر الخصم على الخريطة المصغرة قبل تجاوز منتصف اللين."
+
+        "التوقيت" ->
+            "ادفع الموجة المتاحة وارجع للشراء قبل نافذة ظهور الهدف القادم."
+
+        "التمركز" ->
+            "حافظ على مسافة آمنة خلف التانك أو السبورت، ولا تتقدم دون رؤية كافية."
+
+        "القرار" ->
+            "قارن بين فرصة الاشتباك والهدف المضمون قبل مطاردة الخصم."
+
+        "خطأ الفريق" ->
+            "أرسل إشارة التراجع عندما يكون القتال غير مناسب، ولا تنجر وراء اشتباك خاسر."
+
+        else ->
+            "احتفظ بمهارة الهروب أو Flash للتهديد الأخطر، ولا تدخل الاشتباك متأخراً."
     }
 
     fun prioritizeDrillsForHistory(
         reports: List<MatchCoachReport>,
         activeRole: String? = null
     ): List<Pair<TrainingDrillItem, Int>> {
+
         val causeCounts = mutableMapOf<String, Int>()
-        reports.forEach { r ->
-            r.situations.forEach { s ->
-                s.causes.forEach { c ->
-                    causeCounts[c] = (causeCounts[c] ?: 0) + 1
+
+        reports.forEach { report ->
+
+            report.situations.forEach { situation ->
+
+                /*
+                 * نعتمد على الأسباب التي أبلغ عنها اللاعب.
+                 * لا نعتبر الإشارات البصرية أو الاستنتاجات المحلية
+                 * دليلاً مؤكداً على تكرار خطأ معين.
+                 */
+
+                if (
+                    situation.evidenceKind == EvidenceKind.PLAYER_REPORT
+                ) {
+
+                    situation.causes.forEach { cause ->
+
+                        causeCounts[cause] =
+                            (causeCounts[cause] ?: 0) + 1
+                    }
                 }
             }
         }
+
         return trainingDrillsFor(activeRole)
-            .map { it to (causeCounts[it.targetCause] ?: 0) }
+            .map { drill ->
+                drill to (causeCounts[drill.targetCause] ?: 0)
+            }
             .sortedByDescending { it.second }
     }
 }
