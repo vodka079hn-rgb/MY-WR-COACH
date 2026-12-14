@@ -1,307 +1,354 @@
 package com.mywrcoach
 
-import android.graphics.Bitmap
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
-enum class CoachTab(val label: String, val badge: String) {
-    HOME("الرئيسية", "⌂"),
-    ANALYZE("تحليل المباراة", "▶"),
-    PROGRESS("سجل التطور", "★"),
-    TRAINING("خطة التدريب", "✓")
-}
-
-enum class EvidenceKind(val labelAr: String) {
-    VIDEO_SIGNAL("دليل بصري من الفيديو"),
-    PLAYER_REPORT("تصريح اللاعب"),
-    LOCAL_INFERENCE("استنتاج محلي غير مؤكد"),
-    INSUFFICIENT_DATA("بيانات غير كافية")
-}
-
-enum class MinimapPlacement(val labelAr: String, val shortLabelAr: String) {
-    TOP_LEFT_STANDARD("أعلى اليسار (الافتراضي)", "أعلى اليسار"),
-    TOP_RIGHT_MIRRORED("أعلى اليمين (معكوس)", "أعلى اليمين")
-}
-
-data class PixelRect(
-    val left: Int,
-    val top: Int,
-    val width: Int,
-    val height: Int
-)
-
-data class LocalVideoMeta(
-    val uriString: String,
-    val fileName: String,
-    val sizeMb: Double,
-    val durationSec: Int,
-    val width: Int,
-    val height: Int,
-    val rotationDeg: Int = 0,
-    val bitrateKbps: Int,
-    val qualityLabel: String,
-    val validationWarning: String?,
-    val retentionStatus: String = "بانتظار قرارك"
-)
-
-data class FrameVisualSignals(
-    val timestampSec: Int,
-    val averageLuma: Float,
-    val averageSaturation: Float,
-    val isLikelyBlackFrame: Boolean,
-    val isLikelyGrayDeathScreen: Boolean,
-    val minimapActiveRatio: Float,
-    val minimapCornerUsed: String,
-    val frameMotionDelta: Float?
-)
-
-data class ExtractedFrameBundle(
-    val timestampSec: Int,
-    val fullFrame: Bitmap,
-    val minimapCrop: Bitmap?,
-    val signals: FrameVisualSignals
-)
-
-data class SkillScoreItem(
-    val skill: String,
-    val score: Int?,
-    val evidenceKind: EvidenceKind,
-    val evidenceLabel: String,
-    val note: String
-)
-
-data class MatchSituationItem(
-    val id: String,
-    val timestampSec: Int,
-    val title: String,
-    val causes: List<String>,
-    val attribution: String,
-    val evidenceKind: EvidenceKind,
-    val evidenceLabel: String,
-    val feedback: String,
-    val betterAction: String
-)
-
-data class MatchCoachReport(
-    val id: String,
-    val createdAtLabel: String,
-    val role: String,
-    val champion: String,
-    val result: String,
-    val kda: String,
-    val videoName: String,
-    val durationSec: Int,
-    val qualityLabel: String,
-    val headline: String,
-    val uncertaintyNote: String,
-    val isFullMatchCapable: Boolean,
-    val skills: List<SkillScoreItem>,
-    val situations: List<MatchSituationItem>
-)
-
-data class MatchInputParams(
-    val role: String,
-    val champion: String,
-    val result: String,
-    val kills: Int,
-    val deaths: Int,
-    val assists: Int,
-    val focusTimestampSec: Int,
-    val selectedCause: String,
-    val attribution: String,
-    val playerNote: String
-)
-
-data class InputValidationResult(
-    val isValid: Boolean,
-    val errorMessage: String? = null
-)
-
-data class TrainingDrillItem(
-    val id: String,
-    val title: String,
-    val targetCause: String,
-    val roleScope: String,
-    val durationMin: Int,
-    val steps: List<String>
-)
-
-data class TierListStatusItem(
-    val role: String,
-    val patchLabel: String,
-    val sourceLabel: String,
-    val updatedDate: String,
-    val note: String
-)
-
-val WR_ROLES = listOf(
-    "ADC / Dragon Lane",
-    "Mid",
-    "Jungle",
-    "Baron Lane",
-    "Support"
-)
-
-fun normalizeWrRole(rawRole: String?): String {
-    val trimmed = rawRole?.trim() ?: return WR_ROLES.first()
-    return when (trimmed) {
-        "Mid Lane", "Mid" -> "Mid"
-        in WR_ROLES -> trimmed
-        else -> WR_ROLES.first()
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                MaterialTheme(
+                    colorScheme = darkColorScheme(
+                        background = Color(0xFF0B0F17),
+                        surface = Color(0xFF131A26),
+                        primary = Color(0xFFD49B35),
+                        onBackground = Color(0xFFF1F5F9),
+                        onSurface = Color(0xFFF1F5F9)
+                    )
+                ) {
+                    MyWrCoachApp()
+                }
+            }
+        }
     }
 }
 
-val WR_CHAMPIONS_BY_ROLE = mapOf(
-    "ADC / Dragon Lane" to listOf("Kai'Sa", "Jinx", "Xayah", "Ezreal", "Lucian", "Caitlyn"),
-    "Mid" to listOf("Ahri", "Orianna", "Syndra", "Yasuo", "Zed", "Lux"),
-    "Jungle" to listOf("Lee Sin", "Viego", "Kha'Zix", "Vi", "Shyvana", "Kayn"),
-    "Baron Lane" to listOf("Camille", "Darius", "Aatrox", "Garen", "Fiora", "Sett"),
-    "Support" to listOf("Thresh", "Lulu", "Nautilus", "Karma", "Braum", "Leona")
-)
+@Composable
+fun MyWrCoachApp() {
+    val context = LocalContext.current
+    val prefs = remember { CoachStorage.prefs(context) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-val WR_DEATH_CAUSES = listOf(
-    "التمركز",
-    "الخريطة",
-    "التوقيت",
-    "القرار",
-    "الميكانيكس",
-    "خطأ الفريق"
-)
+    var currentTab by remember { mutableStateOf(CoachTab.HOME) }
+    val initialProfile = remember { CoachStorage.loadSavedProfile(prefs) }
 
-val WR_ATTRIBUTION_OPTIONS = listOf(
-    "خطأ اللاعب",
-    "خطأ الفريق",
-    "خطأ مشترك"
-)
+    var selectedRole by remember { mutableStateOf(initialProfile.first) }
+    var selectedChampion by remember { mutableStateOf(initialProfile.second) }
+    var minimapPlacement by remember { mutableStateOf(CoachStorage.loadMinimapPlacement(prefs)) }
 
-val WR_ALL_14_SKILLS = listOf(
-    "Positioning",
-    "Map Awareness",
-    "Laning",
-    "Wave Management",
-    "Rotations",
-    "Farming",
-    "Kiting",
-    "Target Selection",
-    "Team Fighting",
-    "Objectives",
-    "Jungle Pathing",
-    "Vision",
-    "Peeling",
-    "Engage"
-)
+    var isReadingVideo by remember { mutableStateOf(false) }
+    var videoMeta by remember { mutableStateOf(CoachStorage.loadSavedVideo(prefs)) }
+    var videoError by remember { mutableStateOf<String?>(null) }
 
-fun roleSkillsFor(role: String): List<String> = when (normalizeWrRole(role)) {
-    "ADC / Dragon Lane" -> listOf(
-        "Positioning", "Kiting", "Target Selection", "Laning",
-        "Wave Management", "Farming", "Map Awareness", "Team Fighting", "Objectives"
-    )
-    "Mid" -> listOf(
-        "Laning", "Wave Management", "Rotations", "Map Awareness",
-        "Positioning", "Team Fighting", "Objectives", "Vision"
-    )
-    "Jungle" -> listOf(
-        "Jungle Pathing", "Objectives", "Map Awareness", "Rotations",
-        "Vision", "Team Fighting", "Target Selection"
-    )
-    "Baron Lane" -> listOf(
-        "Laning", "Wave Management", "Farming", "Map Awareness",
-        "Rotations", "Team Fighting", "Objectives", "Engage"
-    )
-    else -> listOf(
-        "Peeling", "Engage", "Vision", "Positioning",
-        "Map Awareness", "Laning", "Rotations", "Objectives"
-    )
-}
+    var matchResult by remember { mutableStateOf("خسارة") }
+    var killsText by remember { mutableStateOf("4") }
+    var deathsText by remember { mutableStateOf("5") }
+    var assistsText by remember { mutableStateOf("3") }
+    var focusMinText by remember { mutableStateOf("00") }
+    var focusSecText by remember { mutableStateOf("30") }
+    var selectedCause by remember { mutableStateOf(WR_DEATH_CAUSES.first()) }
+    var selectedAttribution by remember { mutableStateOf(WR_ATTRIBUTION_OPTIONS.first()) }
+    var playerNoteText by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
-fun defaultTrainingDrills(): List<TrainingDrillItem> = listOf(
-    TrainingDrillItem(
-        id = "drill-positioning",
-        title = "تمرين المسافة الآمنة والـ Kiting في التيم فايت",
-        targetCause = "التمركز",
-        roleScope = "ADC / Dragon Lane",
-        durationMin = 10,
-        steps = listOf(
-            "افتح وضع التدريب وضع دميتين بمسافة متوسطة.",
-            "تحرك بين كل ضربة (Move-Attack) لمدة دقيقتين بدون دخول دائرة الضرب.",
-            "في المباراة القادمة لا تبدأ الهجوم إلا بعد ما يصرف خصمك مهارات التعطيل."
-        )
-    ),
-    TrainingDrillItem(
-        id = "drill-map-3s",
-        title = "قاعدة لمحة الخريطة المصغرة كل 3 ثوانٍ",
-        targetCause = "الخريطة",
-        roleScope = "الكل",
-        durationMin = 12,
-        steps = listOf(
-            "بعد كل موجة مينيون ألقِ نظرة سريعة على زاوية الخريطة المصغرة.",
-            "تأكد من مكان الجنجلر والميد الخصم قبل تجاوز منتصف اللين.",
-            "ضع Ward في النهر قبل الدفع نحو برج الخصم."
-        )
-    ),
-    TrainingDrillItem(
-        id = "drill-wave-timing",
-        title = "إدارة الموجة وتوقيت الرجوع قبل التنين",
-        targetCause = "التوقيت",
-        roleScope = "الكل",
-        durationMin = 15,
-        steps = listOf(
-            "قبل ظهور التنين بـ 35 ثانية ادفع الموجة بسرعة ثم ارجع للشراء.",
-            "تجنب القتال بنقص دم أو ذهب غير مصروف قبل الهدف مباشرة."
-        )
-    ),
-    TrainingDrillItem(
-        id = "drill-decision",
-        title = "الانفصال الذكي عن قرارات الفريق المتهورة",
-        targetCause = "خطأ الفريق",
-        roleScope = "الكل",
-        durationMin = 10,
-        steps = listOf(
-            "إذا بدأ زميل قتالاً بدون رؤية لا تلحق به لموتة ثانية مجانية.",
-            "استخدم إشارة التراجع وادفع لين آمن أو خذ موارد قريبة."
-        )
-    ),
-    TrainingDrillItem(
-        id = "drill-mechanics",
-        title = "ضبط توقيت مهارات الهروب والـ Flash",
-        targetCause = "الميكانيكس",
-        roleScope = "الكل",
-        durationMin = 10,
-        steps = listOf(
-            "تدرّب 5 دقائق على تفعيل Flash أو مهارة الهروب فور رؤية مؤشر التهديد.",
-            "لا تحتفظ بـ Flash وأنت تحت ضغط قاتل."
-        )
-    ),
-    TrainingDrillItem(
-        id = "drill-macro-choice",
-        title = "اختيار الهدف المضمون بعد الفوز في القتال",
-        targetCause = "القرار",
-        roleScope = "الكل",
-        durationMin = 10,
-        steps = listOf(
-            "بعد كل Kill ناجح حوّل نظرك فوراً لأقرب برج أو تنين أو هيرالد.",
-            "تجنب مطاردة الخصوم داخل أدغال بدون رؤية."
-        )
-    )
-)
+    var isExtractingFrames by remember { mutableStateOf(false) }
+    var frameBundles by remember { mutableStateOf<List<ExtractedFrameBundle>>(emptyList()) }
+    var reportsHistory by remember { mutableStateOf<List<MatchCoachReport>>(emptyList()) }
+    var activeReport by remember { mutableStateOf<MatchCoachReport?>(null) }
+    var drillCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
 
-fun unfabricatedTierListPlaceholders(): List<TierListStatusItem> = WR_ROLES.map { roleName ->
-    TierListStatusItem(
-        role = roleName,
-        patchLabel = "بانتظار مصدر باتش موثّق",
-        sourceLabel = "غير محمّل (وضع محلي بدون أرقام حية)",
-        updatedDate = "—",
-        note = "حسب سياسة التطبيق: لا نخترع نسب فوز أو ترتيب شامبيونز بدون مصدر موثّق وتاريخ واضح."
-    )
-}
+    LaunchedEffect(Unit) {
+        val loadedReports = withContext(Dispatchers.IO) { CoachStorage.loadReports(prefs) }
+        val loadedDrills = withContext(Dispatchers.IO) { CoachStorage.loadDrillCounts(prefs) }
+        reportsHistory = loadedReports
+        activeReport = loadedReports.firstOrNull()
+        drillCounts = loadedDrills
+    }
 
-fun formatSecClock(totalSec: Int): String {
-    if (totalSec <= 0) return "00:00"
-    val hours = totalSec / 3600
-    val minutes = (totalSec % 3600) / 60
-    val seconds = totalSec % 60
-    return if (hours > 0) {
-        String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
-    } else {
-        String.format(Locale.US, "%02d:%02d", minutes, seconds)
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isReadingVideo = true
+        videoError = null
+        validationError = null
+        frameBundles = emptyList()
+
+        scope.launch {
+            val permissionGranted = runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }.isSuccess
+
+            val result = withContext(Dispatchers.IO) {
+                VideoFrameProcessor.readLocalVideoMeta(context, uri)
+            }
+            isReadingVideo = false
+            result.onSuccess { meta ->
+                videoMeta = meta.copy(retentionStatus = "بانتظار قرارك")
+                val detected = LocalMatchEngine.detectRoleAndChampionFromName(meta.fileName)
+                if (detected != null) {
+                    selectedRole = detected.first
+                    selectedChampion = detected.second
+                }
+                val halfSec = (meta.durationSec / 2).coerceAtLeast(1)
+                focusMinText = String.format(Locale.US, "%02d", halfSec / 60)
+                focusSecText = String.format(Locale.US, "%02d", halfSec % 60)
+                if (!permissionGranted) {
+                    videoError = "تعذر تثبيت صلاحية الوصول الدائمة؛ قد تحتاج لإعادة اختيار الفيديو بعد إغلاق التطبيق."
+                }
+                snackbarHostState.showSnackbar("تمت قراءة الفيديو محلياً")
+            }.onFailure { err ->
+                videoError = err.localizedMessage ?: "تعذر قراءة ملف الفيديو"
+                if (permissionGranted) CoachStorage.releaseVideoPermission(context, uri)
+            }
+        }
+    }
+
+    Scaffold(
+        containerColor = Color(0xFF0B0F17),
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        bottomBar = {
+            NavigationBar(
+                containerColor = Color(0xFF131A26),
+                contentColor = Color(0xFFF1F5F9)
+            ) {
+                CoachTab.entries.forEach { tab ->
+                    val selected = currentTab == tab
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { currentTab = tab },
+                        icon = {
+                            Text(
+                                text = tab.badge,
+                                color = if (selected) Color(0xFFD49B35) else Color(0xFF94A3B8),
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = tab.label,
+                                maxLines = 1,
+                                color = if (selected) Color(0xFFD49B35) else Color(0xFF94A3B8)
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            indicatorColor = Color(0xFF261E10)
+                        )
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "MY WR COACH",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFD49B35)
+            )
+
+            when (currentTab) {
+                CoachTab.HOME -> HomeScreenContent(
+                    selectedRole = selectedRole,
+                    selectedChampion = selectedChampion,
+                    latestReport = reportsHistory.firstOrNull(),
+                    reportsCount = reportsHistory.size,
+                    onGoToAnalyze = { currentTab = CoachTab.ANALYZE },
+                    onGoToDrills = { currentTab = CoachTab.TRAINING }
+                )
+
+                CoachTab.ANALYZE -> AnalyzeScreenContent(
+                    selectedRole = selectedRole,
+                    selectedChampion = selectedChampion,
+                    minimapPlacement = minimapPlacement,
+                    onMinimapPlacementChange = { pos ->
+                        minimapPlacement = pos
+                        CoachStorage.saveMinimapPlacement(prefs, pos)
+                    },
+                    onSelectRole = { r ->
+                        selectedRole = r
+                        selectedChampion = WR_CHAMPIONS_BY_ROLE[r]?.firstOrNull().orEmpty()
+                    },
+                    onSelectChampion = { c -> selectedChampion = c },
+                    onSaveProfile = {
+                        val check = CoachStorage.saveProfile(prefs, selectedRole, selectedChampion)
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                if (check.isValid) {
+                                    "تم حفظ الإعدادات: $selectedRole · $selectedChampion"
+                                } else {
+                                    check.errorMessage ?: "تعذر حفظ الإعدادات"
+                                }
+                            )
+                        }
+                    },
+                    isReadingVideo = isReadingVideo,
+                    videoMeta = videoMeta,
+                    videoError = videoError,
+                    onPickVideo = { videoPickerLauncher.launch(arrayOf("video/*")) },
+                    onKeepVideo = {
+                        videoMeta?.let { meta ->
+                            scope.launch {
+                                val saved = withContext(Dispatchers.IO) { CoachStorage.saveVideoMeta(prefs, meta) }
+                                if (saved) {
+                                    videoMeta = meta.copy(retentionStatus = "محفوظ محلياً")
+                                    snackbarHostState.showSnackbar("تم حفظ بيانات الفيديو محلياً")
+                                }
+                            }
+                        }
+                    },
+                    onRemoveVideo = {
+                        videoMeta?.let { meta ->
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    CoachStorage.removeSavedVideo(context, prefs, meta.uriString)
+                                }
+                                videoMeta = null
+                                frameBundles = emptyList()
+                                snackbarHostState.showSnackbar("تمت إزالة الفيديو من التطبيق")
+                            }
+                        }
+                    },
+                    matchResult = matchResult,
+                    onResultChange = { matchResult = it },
+                    killsText = killsText,
+                    onKillsChange = { killsText = it.filter { c -> c.isDigit() }.take(2) },
+                    deathsText = deathsText,
+                    onDeathsChange = { deathsText = it.filter { c -> c.isDigit() }.take(2) },
+                    assistsText = assistsText,
+                    onAssistsChange = { assistsText = it.filter { c -> c.isDigit() }.take(2) },
+                    focusMinText = focusMinText,
+                    onFocusMinChange = { focusMinText = it.filter { c -> c.isDigit() }.take(3) },
+                    focusSecText = focusSecText,
+                    onFocusSecChange = { focusSecText = it.filter { c -> c.isDigit() }.take(2) },
+                    selectedCause = selectedCause,
+                    onCauseChange = { selectedCause = it },
+                    selectedAttribution = selectedAttribution,
+                    onAttributionChange = { selectedAttribution = it },
+                    playerNoteText = playerNoteText,
+                    onPlayerNoteChange = { playerNoteText = it },
+                    validationError = validationError,
+                    isExtractingFrames = isExtractingFrames,
+                    frameBundles = frameBundles,
+                    activeReport = activeReport,
+                    onRunLocalAnalysis = {
+                        val (check, kda) = LocalMatchEngine.validateMatchInput(
+                            role = selectedRole,
+                            champion = selectedChampion,
+                            killsText = killsText,
+                            deathsText = deathsText,
+                            assistsText = assistsText,
+                            focusMinText = focusMinText,
+                            focusSecText = focusSecText,
+                            videoMeta = videoMeta
+                        )
+                        if (!check.isValid || kda == null) {
+                            validationError = check.errorMessage
+                            return@AnalyzeScreenContent
+                        }
+                        validationError = null
+                        val fSec = ((focusMinText.toIntOrNull() ?: 0) * 60) + (focusSecText.toIntOrNull() ?: 0)
+                        val params = MatchInputParams(
+                            role = selectedRole,
+                            champion = selectedChampion,
+                            result = matchResult,
+                            kills = kda.first,
+                            deaths = kda.second,
+                            assists = kda.third,
+                            focusTimestampSec = fSec,
+                            selectedCause = selectedCause,
+                            attribution = selectedAttribution,
+                            playerNote = playerNoteText.trim()
+                        )
+
+                        isExtractingFrames = true
+                        scope.launch {
+                            val frames = if (videoMeta != null) {
+                                withContext(Dispatchers.IO) {
+                                    VideoFrameProcessor.extractMatchFramesWithMinimap(
+                                        context = context,
+                                        meta = videoMeta!!,
+                                        focusSec = fSec,
+                                        placement = minimapPlacement
+                                    )
+                                }
+                            } else {
+                                emptyList()
+                            }
+                            frameBundles = frames
+
+                            val rep = LocalMatchEngine.buildLocalMatchReport(
+                                params = params,
+                                videoMeta = videoMeta,
+                                frames = frames
+                            )
+                            val updatedHistory = withContext(Dispatchers.IO) {
+                                CoachStorage.saveReport(prefs, rep)
+                            }
+                            reportsHistory = updatedHistory
+                            activeReport = rep
+                            isExtractingFrames = false
+                            snackbarHostState.showSnackbar("تم التحليل المحلي وحفظ التقرير")
+                        }
+                    }
+                )
+
+                CoachTab.PROGRESS -> ProgressScreenContent(
+                    reports = reportsHistory,
+                    onOpenReport = { rep ->
+                        activeReport = rep
+                        currentTab = CoachTab.ANALYZE
+                    }
+                )
+
+                CoachTab.TRAINING -> TrainingScreenContent(
+                    reports = reportsHistory,
+                    selectedRole = selectedRole,
+                    drillCounts = drillCounts,
+                    onCompleteDrill = { drillId ->
+                        scope.launch {
+                            drillCounts = withContext(Dispatchers.IO) {
+                                CoachStorage.incrementDrillCount(prefs, drillId)
+                            }
+                            snackbarHostState.showSnackbar("تم تسجيل إتمام التمرين محلياً")
+                        }
+                    }
+                )
+            }
+        }
     }
 }
