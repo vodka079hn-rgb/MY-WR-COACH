@@ -386,15 +386,20 @@ object LocalMatchEngine {
         activeRole: String? = null
     ): List<Pair<TrainingDrillItem, Int>> {
         val causeCounts = mutableMapOf<String, Int>()
-        reports.forEach { r ->
-            r.situations.forEach { s ->
-                s.causes.forEach { c ->
-                    causeCounts[c] = (causeCounts[c] ?: 0) + 1
+        for (r in reports) {
+            for (s in r.situations) {
+                for (c in s.causes) {
+                    val count = causeCounts[c] ?: 0
+                    causeCounts[c] = count + 1
                 }
             }
         }
-        return trainingDrillsFor(activeRole)
-            .map { drill -> drill to (causeCounts[drill.targetCause] ?: 0) }
-            .sortedByDescending { pair -> pair.second }
+        val list = ArrayList<Pair<TrainingDrillItem, Int>>()
+        for (drill in trainingDrillsFor(activeRole)) {
+            val count: Int = causeCounts[drill.targetCause] ?: 0
+            list.add(Pair(drill, count))
+        }
+        list.sortByDescending { p: Pair<TrainingDrillItem, Int> -> p.second }
+        return list
     }
 }
