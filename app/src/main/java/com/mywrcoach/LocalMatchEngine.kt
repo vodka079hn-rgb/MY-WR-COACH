@@ -241,7 +241,7 @@ object LocalMatchEngine {
             focusSignals?.isLikelyBlackFrame == true ->
                 "تنبيه عدم يقين: الإطار عند التوقيت المحدد داكن أو غير واضح بصرياً."
             else ->
-                "التحليل تم محلياً على جهازك دون إنترنت (قواعد ${CoachDataVersions.ANALYSIS_RULES_VERSION}). المهارات التي لا تملك قياساً بصرياً مباشراً تركت «غير مُقيّمة»."
+                "التحليل تم محلياً على جهازك دون إنترنت (قواعد rules-local-2.0). المهارات التي لا تملك قياساً بصرياً مباشراً تركت «غير مُقيّمة»."
         }
 
         val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
@@ -405,8 +405,7 @@ object LocalMatchEngine {
 }
 
 fun trainingDrillsFor(
-    role: String?,
-    patchTag: String = CoachDataVersions.CURRENT_PATCH_TAG
+    role: String?
 ): List<TrainingDrillItem> {
     val resolved = normalizeWrRole(role)
     val drills = listOf(
@@ -416,7 +415,6 @@ fun trainingDrillsFor(
             targetCause = "التمركز",
             roleScope = "ADC / Dragon Lane",
             durationMin = 10,
-            patchTag = patchTag,
             steps = listOf(
                 "في وضع التدريب حافظ على أقصى مدى هجوم أثناء الحركة المستمرة بين الضربات.",
                 "لا تبدأ التقدم في الاشتباك قبل استهلاك الخصم مهارات التعطيل الخطيرة.",
@@ -429,7 +427,6 @@ fun trainingDrillsFor(
             targetCause = "الخريطة",
             roleScope = "الكل",
             durationMin = 12,
-            patchTag = patchTag,
             steps = listOf(
                 "بعد نهاية كل موجة مينيون مباشرة، افحص زاوية الخريطة المصغرة قبل التقدم.",
                 "إذا اختفى الجنجلر أو الميد الخصم عن الرؤية فتراجع نحو جهة الـ Ward الآمنة.",
@@ -442,7 +439,6 @@ fun trainingDrillsFor(
             targetCause = "التوقيت",
             roleScope = "الكل",
             durationMin = 15,
-            patchTag = patchTag,
             steps = listOf(
                 "ادفع الموجة المتاحة أولاً قبل نافذة الهدف القادم لتأمين أولوية التحرك.",
                 "ارجع للقاعدة لصرف الذهب المتراكم وتعبئة الدم قبل تجمع الفريق عند النهر.",
@@ -455,7 +451,6 @@ fun trainingDrillsFor(
             targetCause = "خطأ الفريق",
             roleScope = "الكل",
             durationMin = 10,
-            patchTag = patchTag,
             steps = listOf(
                 "إذا بدأ زميل قتالاً بنقص عددي أو بلا رؤية فلا تلحق به لموتة مجانية إضافية.",
                 "استخدم إشارة التراجع الواضحة وحوّل انتباهك إلى دفع آمن أو موارد مضمونة."
@@ -467,7 +462,6 @@ fun trainingDrillsFor(
             targetCause = "الميكانيكس",
             roleScope = "الكل",
             durationMin = 10,
-            patchTag = patchTag,
             steps = listOf(
                 "حدّد مسبقاً أخطر مهارة تعطيل عند الخصم واجعل ردّك عليها جاهزاً.",
                 "فعّل مهارة الهروب مبكراً عند بداية الانقضاض بدل التأخر حتى هبوط الدم للحرج."
@@ -479,7 +473,6 @@ fun trainingDrillsFor(
             targetCause = "القرار",
             roleScope = "الكل",
             durationMin = 10,
-            patchTag = patchTag,
             steps = listOf(
                 "بعد أي تفوق عددي اتجه فوراً إلى أقرب برج أو هدف رئيسي حسب زمن الإحياء المتاح.",
                 "تجنب المطاردة العميقة داخل أدغال الخصم دون رؤية."
