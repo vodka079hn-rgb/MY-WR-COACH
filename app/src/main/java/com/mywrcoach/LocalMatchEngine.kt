@@ -158,93 +158,60 @@ object LocalMatchEngine {
 
         situations.add(
             MatchSituationItem(
-                id = "err-confirmed-1",
+                id = "sit-primary",
                 timestampSec = safeFocusSec,
-                title = "الموقف الرئيسي المبلّغ عنه — ${params.selectedCause} (${formatSecClock(safeFocusSec)})",
+                title = "تحليل اللحظة المختارة: ${params.selectedCause}",
                 causes = listOf(params.selectedCause),
                 attribution = params.attribution,
                 evidenceKind = primaryEvidenceKind,
                 evidenceLabel = primaryEvidenceKind.labelAr,
                 confidence = primaryConfidence,
                 evidenceRefs = listOf(primaryRef),
-                feedback = "$visualCueText ${buildAttributionAdvice(params)}",
+                feedback = "${visualCueText} المسؤولية المصرح بها: «${params.attribution}». ${buildAttributionAdvice(params)}",
                 betterAction = betterActionForCause(params.selectedCause)
             )
         )
 
-        frames.filter { it.timestampSec != focusFrame?.timestampSec }.forEachIndexed { idx, extra ->
-            val sig = extra.signals
-            if (sig.isLikelyGrayDeathScreen) {
-                situations.add(
-                    MatchSituationItem(
-                        id = "err-visual-${idx + 2}",
-                        timestampSec = sig.timestampSec,
-                        title = "إشارة بصرية في لقطة أخرى (${formatSecClock(sig.timestampSec)})",
-                        causes = listOf(params.selectedCause),
-                        attribution = "غير مؤكد (يحتاج تأكيدك)",
-                        evidenceKind = EvidenceKind.VIDEO_SIGNAL,
-                        evidenceLabel = EvidenceKind.VIDEO_SIGNAL.labelAr,
-                        confidence = ConfidenceLevel.MEDIUM,
-                        evidenceRefs = listOf(
-                            EvidenceReference(
-                                timestampSec = sig.timestampSec,
-                                sourceKind = EvidenceKind.VIDEO_SIGNAL,
-                                detail = "انخفاض التشبع اللوني عند ${formatSecClock(sig.timestampSec)}",
-                                frameLuma = sig.averageLuma,
-                                minimapActiveRatio = sig.minimapActiveRatio
-                            )
-                        ),
-                        feedback = "انخفاض التشبع اللوني في هذه اللقطة قد يشير لحالة موت أو شاشة رمادية؛ راجع اللقطة لتحديد السبب الفعلي.",
-                        betterAction = "تأكد من زاوية الخريطة المستخرجة في هذه الثانية قبل أي اشتباك."
-                    )
+        if (focusSignals != null && focusSignals.minimapActiveRatio < 0.05f && !focusSignals.isLikelyBlackFrame) {
+            val mapRef = EvidenceReference(
+                timestampSec = focusSignals.timestampSec,
+                sourceKind = EvidenceKind.VIDEO_SIGNAL,
+                detail = "نشاط الخريطة ${(focusSignals.minimapActiveRatio * 100).toInt()}% عند ${formatSecClock(focusSignals.timestampSec)}",
+                frameLuma = focusSignals.averageLuma,
+                minimapActiveRatio = focusSignals.minimapActiveRatio
+            )
+            situations.add(
+                MatchSituationItem(
+                    id = "sit-minimap-blind",
+                    timestampSec = focusSignals.timestampSec,
+                    title = "ملاحظة بصرية: نشاط خريطة منخفض",
+                    causes = listOf("الخريطة"),
+                    attribution = "خطأ اللاعب",
+                    evidenceKind = EvidenceKind.VIDEO_SIGNAL,
+                    evidenceLabel = EvidenceKind.VIDEO_SIGNAL.labelAr,
+                    confidence = ConfidenceLevel.MEDIUM,
+                    evidenceRefs = listOf(mapRef),
+                    feedback = "منطقة الخريطة المصغرة في اللقطة لا تظهر عناصر ملونة واضحة؛ تأكد من التموضع والرؤية قبل الاشتباك.",
+                    betterAction = "ألقِ نظرة سريعة على زاوية الخريطة قبل التوغل في النهر أو الدفع بدون رؤية."
                 )
-            } else if (sig.frameMotionDelta != null && sig.frameMotionDelta < 0.008f) {
-                situations.add(
-                    MatchSituationItem(
-                        id = "err-static-${idx + 2}",
-                        timestampSec = sig.timestampSec,
-                        title = "ثبات بصري عالٍ عند ${formatSecClock(sig.timestampSec)}",
-                        causes = listOf("التوقيت"),
-                        attribution = "استنتاج محلي غير مؤكد",
-                        evidenceKind = EvidenceKind.LOCAL_INFERENCE,
-                        evidenceLabel = EvidenceKind.LOCAL_INFERENCE.labelAr,
-                        confidence = ConfidenceLevel.LOW,
-                        evidenceRefs = listOf(
-                            EvidenceReference(
-                                timestampSec = sig.timestampSec,
-                                sourceKind = EvidenceKind.LOCAL_INFERENCE,
-                                detail = "فارق الحركة البصرية ${sig.frameMotionDelta}",
-                                frameLuma = sig.averageLuma,
-                                minimapActiveRatio = sig.minimapActiveRatio
-                            )
-                        ),
-                        feedback = "الفارق الحركي بين الإطارين ضعيف جداً؛ قد تكون اللقطة لقائمة أو انتظار إحياء أو مقطع قصير متشابه.",
-                        betterAction = "استخدم فيديو من منتصف اشتباك أو لين فعلي لتحصل على قراءة أدق."
-                    )
-                )
-            }
+            )
         }
 
-        val headline = if (params.deaths >= 5) {
-            "التركيز الأهم لـ ${params.champion}: خفض الوفيات (${params.deaths}) المرتبطة بـ «${params.selectedCause}»."
-        } else {
-            "ملخص ${params.champion} (${params.kills}/${params.deaths}/${params.assists}): النقطة المرصودة هي «${params.selectedCause}»."
+        val headline = when {
+            params.deaths == 0 -> "أداء متميز بثبات عالٍ وبدون أي وفيات بـ ${params.champion}."
+            params.deaths >= 6 -> "مباراة صعبة بـ ${params.champion}؛ التركيز الأساسي يجب أن ينصب على تقليل السقوط المتكرر."
+            params.result == "فوز" -> "فوز مستحق مع مساهمة جيدة؛ معالجة سبب «${params.selectedCause}» ترفع ثباتك."
+            else -> "مباراة قابلة للتعويض بـ ${params.champion}؛ التركيز على «${params.selectedCause}» يمنع ضياع الميزة."
         }
 
         val uncertaintyNote = when {
-            roleResolution.resolvedRole == null ->
-                "تنبيه خطأ مدخلات: الرول «${params.role}» غير معروف؛ تعذر تقييم مهارات الرول."
-            videoMeta == null ->
-                "تنبيه صدق: لم يُرفق فيديو؛ الدرجات المحدودة مبنية على K/D/A وتصريحك فقط، وبقية المهارات غير مُقيّمة."
-            !isFullMatch ->
-                "تنبيه عدم يقين: مدة الفيديو (${formatSecClock(videoMeta.durationSec)}) لا تغطي مباراة كاملة (أقل من 5 دقائق)، لذلك تم تقييم ما له دليل فقط وترك الباقي غير مُقيّم."
-            focusSignals?.isLikelyBlackFrame == true ->
-                "تنبيه عدم يقين: الإطار عند التوقيت المحدد داكن أو غير واضح بصرياً."
-            else ->
-                "التحليل تم محلياً على جهازك دون إنترنت (قواعد rules-local-2.0). المهارات التي لا تملك قياساً بصرياً مباشراً تركت «غير مُقيّمة»."
+            !hasVideo -> "تحليل محلي صريح مبني على مدخلاتك وتصريحك فقط، لعدم إرفاق مقطع فيديو."
+            !isFullMatch -> "تم استخراج الإطارات حول التوقيت ${formatSecClock(safeFocusSec)} محلياً؛ الفيديو أقل من 5 دقائق لذلك التقييم مركّز على هذه اللحظة."
+            else -> "تم فحص إطارات الفيديو محلياً حول التوقيت ${formatSecClock(safeFocusSec)} مع قص الخريطة."
         }
 
         val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+
         return MatchCoachReport(
             id = "rep-${System.currentTimeMillis()}",
             createdAtLabel = dateStr,
@@ -316,8 +283,8 @@ object LocalMatchEngine {
                 timestampSec = focusSignals.timestampSec,
                 sourceKind = EvidenceKind.VIDEO_SIGNAL,
                 detail = "نشاط الخريطة ${(focusSignals.minimapActiveRatio * 100).toInt()}% عند ${formatSecClock(focusSignals.timestampSec)}",
-                frameLuma = focusSignals?.averageLuma,
-                minimapActiveRatio = focusSignals?.minimapActiveRatio
+                frameLuma = focusSignals.averageLuma,
+                minimapActiveRatio = focusSignals.minimapActiveRatio
             )
             return SkillScoreItem(
                 skill = skill,
@@ -401,85 +368,5 @@ object LocalMatchEngine {
         }
         list.sortByDescending { p: Pair<TrainingDrillItem, Int> -> p.second }
         return list
-    }
-}
-
-fun trainingDrillsFor(
-    role: String?
-): List<TrainingDrillItem> {
-    val resolved = normalizeWrRole(role)
-    val drills = listOf(
-        TrainingDrillItem(
-            id = "drill-positioning",
-            title = "تمرين المسافة الآمنة والـ Kiting في التيم فايت",
-            targetCause = "التمركز",
-            roleScope = "ADC / Dragon Lane",
-            durationMin = 10,
-            steps = listOf(
-                "في وضع التدريب حافظ على أقصى مدى هجوم أثناء الحركة المستمرة بين الضربات.",
-                "لا تبدأ التقدم في الاشتباك قبل استهلاك الخصم مهارات التعطيل الخطيرة.",
-                "قيّم موقعك بعد كل سقوط: هل كنت أمام خط التانك والسبورت؟"
-            )
-        ),
-        TrainingDrillItem(
-            id = "drill-map-awareness",
-            title = "ربط لمحات الخريطة المصغرة بإيقاع الموجات",
-            targetCause = "الخريطة",
-            roleScope = "الكل",
-            durationMin = 12,
-            steps = listOf(
-                "بعد نهاية كل موجة مينيون مباشرة، افحص زاوية الخريطة المصغرة قبل التقدم.",
-                "إذا اختفى الجنجلر أو الميد الخصم عن الرؤية فتراجع نحو جهة الـ Ward الآمنة.",
-                "ضع الرؤية في مداخل النهر قبل الدفع العميق نحو برج الخصم."
-            )
-        ),
-        TrainingDrillItem(
-            id = "drill-wave-timing",
-            title = "ضبط الموجة والرجوع قبل نافذة الأهداف الرئيسية",
-            targetCause = "التوقيت",
-            roleScope = "الكل",
-            durationMin = 15,
-            steps = listOf(
-                "ادفع الموجة المتاحة أولاً قبل نافذة الهدف القادم لتأمين أولوية التحرك.",
-                "ارجع للقاعدة لصرف الذهب المتراكم وتعبئة الدم قبل تجمع الفريق عند النهر.",
-                "تجنب القتال بنقص واضح في الموارد أو المانا قبيل فتح الهدف."
-            )
-        ),
-        TrainingDrillItem(
-            id = "drill-decision",
-            title = "الانفصال الذكي عن قرارات الفريق المتهورة",
-            targetCause = "خطأ الفريق",
-            roleScope = "الكل",
-            durationMin = 10,
-            steps = listOf(
-                "إذا بدأ زميل قتالاً بنقص عددي أو بلا رؤية فلا تلحق به لموتة مجانية إضافية.",
-                "استخدم إشارة التراجع الواضحة وحوّل انتباهك إلى دفع آمن أو موارد مضمونة."
-            )
-        ),
-        TrainingDrillItem(
-            id = "drill-mechanics",
-            title = "توقيت مهارات الهروب والـ Flash تحت الضغط",
-            targetCause = "الميكانيكس",
-            roleScope = "الكل",
-            durationMin = 10,
-            steps = listOf(
-                "حدّد مسبقاً أخطر مهارة تعطيل عند الخصم واجعل ردّك عليها جاهزاً.",
-                "فعّل مهارة الهروب مبكراً عند بداية الانقضاض بدل التأخر حتى هبوط الدم للحرج."
-            )
-        ),
-        TrainingDrillItem(
-            id = "drill-macro-choice",
-            title = "تحويل المكاسب القتالية إلى أهداف مضمونة",
-            targetCause = "القرار",
-            roleScope = "الكل",
-            durationMin = 10,
-            steps = listOf(
-                "بعد أي تفوق عددي اتجه فوراً إلى أقرب برج أو هدف رئيسي حسب زمن الإحياء المتاح.",
-                "تجنب المطاردة العميقة داخل أدغال الخصم دون رؤية."
-            )
-        )
-    )
-    return drills.filter { drill ->
-        drill.roleScope == "الكل" || (resolved != null && drill.roleScope == resolved)
     }
 }
