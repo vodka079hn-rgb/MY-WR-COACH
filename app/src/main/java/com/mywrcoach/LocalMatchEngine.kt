@@ -403,3 +403,90 @@ object LocalMatchEngine {
         return list
     }
 }
+
+fun trainingDrillsFor(
+    role: String?,
+    patchTag: String = CoachDataVersions.CURRENT_PATCH_TAG
+): List<TrainingDrillItem> {
+    val resolved = normalizeWrRole(role)
+    val drills = listOf(
+        TrainingDrillItem(
+            id = "drill-positioning",
+            title = "تمرين المسافة الآمنة والـ Kiting في التيم فايت",
+            targetCause = "التمركز",
+            roleScope = "ADC / Dragon Lane",
+            durationMin = 10,
+            patchTag = patchTag,
+            steps = listOf(
+                "في وضع التدريب حافظ على أقصى مدى هجوم أثناء الحركة المستمرة بين الضربات.",
+                "لا تبدأ التقدم في الاشتباك قبل استهلاك الخصم مهارات التعطيل الخطيرة.",
+                "قيّم موقعك بعد كل سقوط: هل كنت أمام خط التانك والسبورت؟"
+            )
+        ),
+        TrainingDrillItem(
+            id = "drill-map-awareness",
+            title = "ربط لمحات الخريطة المصغرة بإيقاع الموجات",
+            targetCause = "الخريطة",
+            roleScope = "الكل",
+            durationMin = 12,
+            patchTag = patchTag,
+            steps = listOf(
+                "بعد نهاية كل موجة مينيون مباشرة، افحص زاوية الخريطة المصغرة قبل التقدم.",
+                "إذا اختفى الجنجلر أو الميد الخصم عن الرؤية فتراجع نحو جهة الـ Ward الآمنة.",
+                "ضع الرؤية في مداخل النهر قبل الدفع العميق نحو برج الخصم."
+            )
+        ),
+        TrainingDrillItem(
+            id = "drill-wave-timing",
+            title = "ضبط الموجة والرجوع قبل نافذة الأهداف الرئيسية",
+            targetCause = "التوقيت",
+            roleScope = "الكل",
+            durationMin = 15,
+            patchTag = patchTag,
+            steps = listOf(
+                "ادفع الموجة المتاحة أولاً قبل نافذة الهدف القادم لتأمين أولوية التحرك.",
+                "ارجع للقاعدة لصرف الذهب المتراكم وتعبئة الدم قبل تجمع الفريق عند النهر.",
+                "تجنب القتال بنقص واضح في الموارد أو المانا قبيل فتح الهدف."
+            )
+        ),
+        TrainingDrillItem(
+            id = "drill-decision",
+            title = "الانفصال الذكي عن قرارات الفريق المتهورة",
+            targetCause = "خطأ الفريق",
+            roleScope = "الكل",
+            durationMin = 10,
+            patchTag = patchTag,
+            steps = listOf(
+                "إذا بدأ زميل قتالاً بنقص عددي أو بلا رؤية فلا تلحق به لموتة مجانية إضافية.",
+                "استخدم إشارة التراجع الواضحة وحوّل انتباهك إلى دفع آمن أو موارد مضمونة."
+            )
+        ),
+        TrainingDrillItem(
+            id = "drill-mechanics",
+            title = "توقيت مهارات الهروب والـ Flash تحت الضغط",
+            targetCause = "الميكانيكس",
+            roleScope = "الكل",
+            durationMin = 10,
+            patchTag = patchTag,
+            steps = listOf(
+                "حدّد مسبقاً أخطر مهارة تعطيل عند الخصم واجعل ردّك عليها جاهزاً.",
+                "فعّل مهارة الهروب مبكراً عند بداية الانقضاض بدل التأخر حتى هبوط الدم للحرج."
+            )
+        ),
+        TrainingDrillItem(
+            id = "drill-macro-choice",
+            title = "تحويل المكاسب القتالية إلى أهداف مضمونة",
+            targetCause = "القرار",
+            roleScope = "الكل",
+            durationMin = 10,
+            patchTag = patchTag,
+            steps = listOf(
+                "بعد أي تفوق عددي اتجه فوراً إلى أقرب برج أو هدف رئيسي حسب زمن الإحياء المتاح.",
+                "تجنب المطاردة العميقة داخل أدغال الخصم دون رؤية."
+            )
+        )
+    )
+    return drills.filter { drill ->
+        drill.roleScope == "الكل" || (resolved != null && drill.roleScope == resolved)
+    }
+}
